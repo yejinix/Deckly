@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deckly · HTML 演示编辑器</title>
+<link rel="stylesheet" href="editor.css">
+<header>
+<b class="brand"><i></i>Deckly</b><b class="sep"></b>
+<input id="name" aria-label="文稿名称" value="潮汐之间" maxlength="70">
+<span id="state">本地示例</span>
+<div class="grow"></div>
+<button id="open">导入 HTML</button><input hidden type="file" id="file" accept=".html,.htm">
+<button id="play" class="outline">▷　放映</button>
+<button id="save" class="primary">↓　导出 HTML</button>
+</header>
+<main>
+<aside>
+<div class="row"><strong>幻灯片</strong><span id="count"></span><div class="grow"></div><button id="add" title="新建幻灯片">＋</button></div>
+<div id="list"></div>
+<div class="row bottom"><button id="copy">复制页</button><button id="del">删除页</button></div>
+</aside>
+<section>
+<nav><button id="undo" title="撤销 Ctrl+Z">↶</button><button id="redo" title="重做 Ctrl+Y">↷</button><b class="sep"></b>
+<button id="text"><b>T</b>　文本</button><button id="pic">▧　图片</button><input type="file" id="upload" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+<button id="shape">□　矩形</button><b class="sep"></b><button id="code">&lt;/&gt;　源码</button></nav>
+<div id="desk"><div id="paper"><iframe id="canvas" title="画布" sandbox="allow-same-origin"></iframe>
+<div id="box" hidden><i></i><i></i><i></i><i id="resize"></i></div></div></div>
+<footer><span id="index"></span><span id="hint">单击选择元素 · 双击编辑文字</span><span id="zoom"></span></footer>
+</section>
+<aside class="right">
+<div class="row"><strong>设计</strong><div class="grow"></div><span id="tag"></span></div>
+<div class="panel">
+<strong>页面</strong>
+<label>画布尺寸 <span>1280 × 720</span></label>
+<label>背景颜色 <input id="bg" type="color"></label>
+</div>
+<div id="props" hidden>
+<div class="panel"><strong>位置与尺寸</strong><div class="grid">
+<label>X<input type="number" id="X"></label><label>Y<input type="number" id="Y"></label><label>W<input type="number" id="W"></label><label>H<input type="number" id="H"></label>
+</div></div>
+<div class="panel"><strong>外观</strong>
+<label>字体 <select id="font"><option value="">原字体</option><option>Microsoft YaHei</option><option>SimSun</option><option>KaiTi</option><option>Arial</option><option>Georgia</option></select></label>
+<label>字号 <input type="number" min="1" max="500" id="size"></label>
+<label>文字颜色 <input type="color" id="color"></label>
+<label>填充颜色 <input type="color" id="fill"></label>
+<div class="row style"><button id="bold"><b>B</b></button><button id="italic"><em>I</em></button><button id="left">左</button><button id="center">中</button><button id="right">右</button></div></div>
+<div class="row"><button id="clone">复制元素</button><button id="remove">删除元素</button></div>
+</div>
+<p id="empty">选择画布中的文字、图片或图形，调整样式与位置。</p>
+</aside>
+</main>
+<dialog><strong>编辑整份 HTML</strong><p>应用时将移除脚本、事件、嵌入页面和外部样式表。请使用内联 CSS 和内嵌图片。</p><textarea spellcheck="false"></textarea><div class="row"><div class="grow"></div><button id="cancel">取消</button><button class="primary" id="apply">应用修改</button></div></dialog>
+<script src="sample.js"></script><script src="editor.js"></script>
+</html>
