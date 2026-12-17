@@ -9,27 +9,37 @@
 <input id="name" aria-label="文稿名称" value="潮汐之间" maxlength="70">
 <span id="state">本地示例</span>
 <div class="grow"></div>
-<button id="open">导入 HTML</button><input hidden type="file" id="file" accept=".html,.htm">
-<button id="play" class="outline">▷　放映</button>
+<button id="findAction" title="搜索命令 Alt+Q">⌕ 找功能</button><button id="fresh">新建</button><button id="open" title="可同时选择一份 HTML 和配套的 JS、CSS、JSON、CSV、TSV、TXT 文件">导入 HTML</button><input hidden type="file" id="file" multiple accept=".html,.htm,.js,.mjs,.css,.json,.csv,.tsv,.txt">
+<button id="deps" hidden></button><input type="file" id="libraries" hidden multiple accept=".js,.mjs,.css,.json,.csv,.tsv,.txt">
+<button id="live" hidden>交互预览</button><button id="play" title="从当前页放映 Shift+F5，按 F5 从头放映" class="outline">▷　放映</button>
 <button id="save" class="primary">↓　导出 HTML</button>
 </header>
 <main>
 <aside>
 <div class="row"><strong>幻灯片</strong><span id="count"></span><div class="grow"></div><button id="add" title="新建幻灯片">＋</button></div>
-<div id="list"></div>
+<div id="list" title="拖动缩略图调整页序"></div>
 <div class="row bottom"><button id="copy">复制页</button><button id="del">删除页</button></div>
 </aside>
 <section>
 <nav><button id="undo" title="撤销 Ctrl+Z">↶</button><button id="redo" title="重做 Ctrl+Y">↷</button><b class="sep"></b>
 <button id="text"><b>T</b>　文本</button><button id="pic">▧　图片</button><input type="file" id="upload" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
-<button id="shape">□　矩形</button><b class="sep"></b><button id="code">&lt;/&gt;　源码</button></nav>
+<button id="shape">□　矩形</button><b class="sep"></b><button id="animations" class="fxTab">✧ 动画</button><button id="transitions" class="fxTab">◫ 切换</button><button id="arrange" title="组合、图层顺序、对齐与分布">排列 ▾</button><button id="code">&lt;/&gt;　源码</button></nav>
 <div id="desk"><div id="paper"><iframe id="canvas" title="画布" sandbox="allow-same-origin"></iframe>
-<div id="box" hidden><i></i><i></i><i></i><i id="resize"></i></div></div></div>
-<footer><span id="index"></span><span id="hint">单击选择元素 · 双击编辑文字</span><span id="zoom"></span></footer>
+<div id="marks"></div><div id="marquee" hidden></div><span id="gap" hidden></span><i id="guideX" hidden></i><i id="guideY" hidden></i><div id="box" hidden><i></i><i></i><i></i><i id="resize"></i></div></div></div>
+<footer><span id="index"></span><span id="hint">单击选择元素 · 双击编辑文字</span><div class="magnify"><button id="minus" title="缩小">−</button><button id="zoom" title="适应窗口"></button><button id="plus" title="放大">＋</button></div></footer>
 </section>
 <aside class="right">
-<div class="row"><strong>设计</strong><div class="grow"></div><span id="tag"></span></div>
+<div class="row tabs"><button id="design" class="on">设计</button><button id="pane">选择窗格</button><div class="grow"></div><span id="tag"></span></div>
+<div id="effects" hidden>
+<div class="panel"><strong id="fxHeading"></strong><p id="fxHelp"></p><div id="gallery"></div></div>
 <div class="panel">
+<label id="triggerRow">开始<select id="trigger"><option value="click">单击时</option><option value="auto">进入页面时</option></select></label>
+<label>持续时间<input type="number" id="duration" aria-label="持续时间（秒）" min="0.1" max="10" step="0.1" value="0.5"></label>
+<div class="fxActions"><button class="primary" id="fxPreview">▷ 预览</button><button id="fxAll">应用到全部</button></div>
+</div>
+<div id="sequence" class="panel"><strong>动画顺序</strong><div id="fxList"></div></div>
+</div>
+<div id="designPanel"><div class="panel" id="pagePanel">
 <strong>页面</strong>
 <label>画布尺寸 <span>1280 × 720</span></label>
 <label>背景颜色 <input id="bg" type="color"></label>
@@ -38,17 +48,36 @@
 <div class="panel"><strong>位置与尺寸</strong><div class="grid">
 <label>X<input type="number" id="X"></label><label>Y<input type="number" id="Y"></label><label>W<input type="number" id="W"></label><label>H<input type="number" id="H"></label>
 </div></div>
+<div class="row arrange"><button id="midX" title="单选相对页面居中，多选相对选区居中">水平居中</button><button id="midY" title="单选相对页面居中，多选相对选区居中">垂直居中</button></div>
 <div class="panel"><strong>外观</strong>
-<label>字体 <select id="font"><option value="">原字体</option><option>Microsoft YaHei</option><option>SimSun</option><option>KaiTi</option><option>Arial</option><option>Georgia</option></select></label>
+<label>字体 <select id="font"><option value="">原字体</option><option>Microsoft YaHei</option><option>SimSun</option><option>KaiTi</option><option>黑体</option><option>仿宋</option><option>等线</option><option>Aptos</option><option>Calibri</option><option>Times New Roman</option><option>Arial</option><option>Georgia</option></select></label>
 <label>字号 <input type="number" min="1" max="500" id="size"></label>
 <label>文字颜色 <input type="color" id="color"></label>
 <label>填充颜色 <input type="color" id="fill"></label>
-<div class="row style"><button id="bold"><b>B</b></button><button id="italic"><em>I</em></button><button id="left">左</button><button id="center">中</button><button id="right">右</button></div></div>
+<div class="row style"><button id="bold"><b>B</b></button><button id="italic"><em>I</em></button><button id="underline"><u>U</u></button><button id="left">左</button><button id="center">中</button><button id="right">右</button><button id="justify" title="两端对齐 Ctrl+J">齐</button></div>
+<label>行距<select id="line"><option value="normal">默认</option><option>1</option><option>1.15</option><option>1.25</option><option>1.5</option><option>2</option></select></label>
+<label>字距 (px)<input id="spacing" type="number" step=".5"></label>
+<label>首行 (px)<input id="indent" type="number"></label>
+<label>段后距 (px)<input id="after" type="number" min="0"></label></div>
 <div class="row"><button id="clone">复制元素</button><button id="remove">删除元素</button></div>
 </div>
-<p id="empty">选择画布中的文字、图片或图形，调整样式与位置。</p>
+<div id="empty"><p>按住 Ctrl 或 Shift 点选多个对象，或从空白处拖出选框。右键打开常用操作。</p></div></div>
+<div id="layerPanel" class="panel"><strong>本页元素</strong><div id="layers"></div></div>
 </aside>
 </main>
-<dialog><strong>编辑整份 HTML</strong><p>应用时将移除脚本、事件、嵌入页面和外部样式表。请使用内联 CSS 和内嵌图片。</p><textarea spellcheck="false"></textarea><div class="row"><div class="grow"></div><button id="cancel">取消</button><button class="primary" id="apply">应用修改</button></div></dialog>
-<script src="sample.js"></script><script src="editor.js"></script>
+<div id="menu" hidden></div>
+<dialog id="finder" aria-label="找功能">
+<div class="row"><input type="search" id="query" placeholder="搜索功能，如 淡入、切换、对齐、锁定" aria-label="搜索功能"><button id="dismissFinder">关闭</button></div>
+<div id="matches"></div></dialog>
+<dialog id="preview"><div class="row"><strong>交互预览</strong><span id="liveStatus">隔离运行 · 仅使用文稿内资源</span><div class="grow"></div><button id="network">联网设置</button><button id="liveSave">导出交互版</button><button id="closeLive">关闭</button></div><iframe title="交互放映" sandbox="allow-scripts"></iframe></dialog>
+<dialog id="networkDialog">
+<strong>本次预览的联网权限</strong>
+<p>每行填写一个 HTTPS 站点，例如 https://api.example.com。第一行也是相对请求的根地址。留空可切回离线模式。</p>
+<textarea id="origins" aria-label="允许访问的 HTTPS 站点" spellcheck="false" placeholder="https://api.example.com"></textarea>
+<p>仅为可信文稿开启。脚本可以向这些站点发送数据，包括文稿内容。目标服务须支持跨域请求。应用后将重启预览，关闭预览后清除授权。</p>
+<p id="netError" role="alert"></p>
+<div class="row"><button id="netCancel">取消</button><div class="grow"></div><button id="netOff">切回离线</button><button id="netApply" class="primary">应用并重启预览</button></div>
+</dialog>
+<dialog id="source"><strong>编辑整份 HTML</strong><p>内嵌脚本及事件仅在交互预览时运行。可在导入时同时选择 JS 和 CSS 文件。请使用内联 CSS 和内嵌图片。</p><textarea spellcheck="false"></textarea><div class="row"><div class="grow"></div><button id="cancel">取消</button><button class="primary" id="apply">应用修改</button></div></dialog>
+<script src="sample.js"></script><script src="motion.js"></script><script src="editor.js"></script><script src="objects.js"></script><script src="vendor/es-module-lexer/dist/lexer.asm.js"></script><script src="offline.js"></script><script src="effects.js"></script><script src="interactive.js"></script>
 </html>
