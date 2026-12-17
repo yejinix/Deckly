@@ -19,6 +19,7 @@ function updateIndicators(){
 }
 function closeEffects(){
   fxMode=''
+  adding=false
   $('effects').hidden=true
   for(const key of Object.keys(galleries))$(key).classList.remove('on')
   localMotion.stop()
@@ -48,57 +49,82 @@ function openEffects(mode){
   $('effects').parentElement.scrollTop=0
 }
 for(const key of Object.keys(galleries))$(key).onclick=()=>openEffects(key)
-function ordered(){
-  return Array.from(root()?.querySelectorAll('[data-dk-fx]')||[])
-    .sort((a,b)=>Number(a.dataset.dkOrder)-Number(b.dataset.dkOrder))
+let activeObject,activeOrder,adding=false
+function ordered(){return localMotion.timeline(root())}
+function chosen(items,el){
+  return items.find(x=>x.el===el&&x.order===activeOrder)||items.find(x=>x.el===el)
+}
+function saveSequence(items,active){
+  const groups=new Map()
+  for(const el of root().querySelectorAll('[data-dk-fx]'))groups.set(el,[])
+  items.forEach((item,i)=>{
+    const {el,fx,start,ms}=item
+    if(!groups.has(el))groups.set(el,[])
+    groups.get(el).push({fx,start,ms,order:i+1})
+    if(item===active)activeOrder=i+1
+  })
+  for(const [el,list] of groups){
+    const d=el.dataset
+    for(const k of ['dkFx','dkStart','dkMs','dkOrder','dkChain'])delete d[k]
+    if(!list.length)continue
+    const {fx,start,ms,order}=list[0]
+    Object.assign(d,{dkFx:fx,dkStart:start,dkMs:ms,dkOrder:order})
+    if(list.length>1)d.dkChain=JSON.stringify(list)
+  }
+  adding=false
+  commit()
 }
 function syncEffects(){
   if(!fxMode)return
   $('layerPanel').hidden=true
-  const page=fxMode==='transitions'
-  const target=page?current():selected
-  const key=page?target?.dataset.dkTransition:target?.dataset.dkFx
+  if(activeObject!==selected){activeObject=selected;activeOrder=null;adding=false}
+  const page=fxMode==='transitions',target=page?current():selected
+  const items=page?[]:ordered(),active=chosen(items,selected)
+  const key=page?target?.dataset.dkTransition:active?.fx
   $('fxHeading').textContent=page?'幻灯片切换 · 第 '+(pos+1)+' 页':'对象动画'
-  $('fxHelp').textContent=page?'点击效果预览进入本页的方式。':selected?'已选 '+selection.length+' 个对象，点击效果即可应用。':'先在画布上点选文字、图片或形状，再选择动画。'
+  $('fxHelp').textContent=page?'点击效果预览进入本页的方式。':!selected?'先在画布上点选文字、图片或形状。':adding?'选择下方效果，追加到动画末尾。':active?'点击效果替换当前动画，点「添加动画」保留已有动画。':'选择下方效果即可预览。'
+  $('appendFx').hidden=page
+  $('appendFx').disabled=!selected
+  $('appendFx').classList.toggle('on',adding)
+  $('appendFx').textContent=adding?'取消添加':'＋ 添加动画'
   for(const b of $('gallery').children){
-    b.disabled=!target
-    b.classList.toggle('on',!!target&&b.dataset.effect===(key||'none'))
+    b.disabled=!target||adding&&b.dataset.effect==='none'
+    b.classList.toggle('on',!!target&&!adding&&b.dataset.effect===(key||'none'))
   }
-  $('duration').value=(page?target?.dataset.dkDuration:target?.dataset.dkMs)/1000||.5
+  $('duration').value=(page?target?.dataset.dkDuration:active?.ms)/1000||.5
   $('duration').disabled=!target
-  $('duration').title='持续时间（秒）'
   $('triggerRow').hidden=$('sequence').hidden=page
-  $('trigger').value=target?.dataset.dkStart||'click'
-  $('trigger').disabled=!target||selection.some(el=>el.dataset.dkFx==='out')
+  $('trigger').value=adding?'click':active?.start||'click'
+  $('trigger').disabled=!target
   $('fxAll').hidden=!page
   $('fxPreview').disabled=!key||key==='none'
   $('fxAll').disabled=!key
-  if(!page)sequence()
+  if(!page)sequence(items,active)
 }
-function sequence(){
-  const list=$('fxList'),items=ordered()
+$('appendFx').onclick=()=>{adding=!adding;syncEffects()}
+function sequence(items,active){
+  const list=$('fxList')
   list.replaceChildren()
   if(!items.length)list.textContent='本页还没有对象动画'
-  let number=0
-  items.forEach((el,i)=>{
-    const row=document.createElement('div')
-    const link=document.createElement('button')
-    const prefix=el.dataset.dkStart==='auto'?'自动':++number
-    const name=galleries.animations.find(x=>x[0]===el.dataset.dkFx)?.[2]||''
+  items.forEach((item,i)=>{
+    const {el,fx,start,step}=item
+    const row=document.createElement('div'),link=document.createElement('button')
+    const prefix=({auto:'自动',with:'同时',after:'之后'})[start]||step
+    const name=galleries.animations.find(x=>x[0]===fx)?.[2]||''
     link.textContent=prefix+' · '+name+' '+(el.textContent.trim()||el.localName)
-    link.classList.toggle('on',selection.includes(el))
-    link.onclick=()=>{select(el);previewEffects()}
+    link.title=link.textContent
+    link.classList.toggle('on',item===active)
+    link.onclick=()=>{activeObject=el;activeOrder=item.order;adding=false;select(el);previewEffects()}
     row.append(link)
-    for(const step of [-1,1]){
+    for(const delta of [-1,1,0]){
       const b=document.createElement('button')
-      b.textContent=step===1?'↓':'↑'
-      b.title=step===1?'稍后播放':'提前播放'
-      b.disabled=!items[i+step]
+      b.textContent=delta===1?'↓':delta?'↑':'×'
+      b.title=delta===1?'稍后播放':delta?'提前播放':'删除此动画'
+      b.disabled=!items[i+delta]
       b.onclick=()=>{
         items.splice(i,1)
-        items.splice(i+step,0,el)
-        items.forEach((node,j)=>node.dataset.dkOrder=j+1)
-        commit()
+        if(delta)items.splice(i+delta,0,item)
+        saveSequence(items,active)
       }
       row.append(b)
     }
@@ -110,39 +136,47 @@ function applyEffect(key){
   if(fxMode==='transitions'){
     root().dataset.dkTransition=key
     root().dataset.dkDuration=ms()
+    commit()
   }else{
-    let order=Math.max(0,...ordered().map(el=>Number(el.dataset.dkOrder)||0))
+    const items=ordered()
+    let active
     for(const el of selection){
+      const old=chosen(items,el)
       if(key==='none'){
-        for(const k of ['dkFx','dkMs','dkOrder','dkStart'])delete el.dataset[k]
-      }else{
-        el.dataset.dkFx=key
-        el.dataset.dkMs=ms()
-        el.dataset.dkStart=key==='out'?'click':$('trigger').value
-        el.dataset.dkOrder||=++order
+        if(old)items.splice(items.indexOf(old),1)
+        continue
       }
+      active=adding||!old?{el}:old
+      Object.assign(active,{fx:key,ms:ms(),start:$('trigger').value})
+      if(active!==old)items.push(active)
     }
+    saveSequence(items,active)
   }
-  commit()
   previewEffects()
 }
 function previewEffects(){
   localMotion.capture(null)
   if(fxMode==='transitions')localMotion.enter(root(),1)
-  else for(const el of selection)if(el.dataset.dkFx)localMotion.object(el)
+  else for(const el of selection){
+    const item=chosen(ordered(),el)
+    if(item)localMotion.object(el,item.fx,item.ms)
+  }
 }
 $('duration').onchange=$('trigger').onchange=()=>{
+  if(adding)return
   if(fxMode==='transitions'){
     if(!root().dataset.dkTransition)return
     root().dataset.dkDuration=ms()
+    commit()
   }else{
-    if(!selection.some(el=>el.dataset.dkFx))return
-    for(const el of selection)if(el.dataset.dkFx){
-      el.dataset.dkMs=ms()
-      el.dataset.dkStart=el.dataset.dkFx==='out'?'click':$('trigger').value
+    const items=ordered()
+    if(!chosen(items,selected))return
+    for(const el of selection){
+      const item=chosen(items,el)
+      if(item)Object.assign(item,{ms:ms(),start:$('trigger').value})
     }
+    saveSequence(items,chosen(items,selected))
   }
-  commit()
   previewEffects()
 }
 $('fxPreview').onclick=previewEffects
@@ -160,10 +194,10 @@ const finder=$('finder'),query=$('query'),matches=$('matches')
 function findCommands(){
   const term=query.value.toLowerCase().replace(/\s/g,'')
   matches.replaceChildren()
-  function add(name,run,tip='',enabled=true){
+  function add(name,run,tip='',enabled=true,reason='请先选择对象'){
     if(!(name+tip).replace(/\s/g,'').toLowerCase().includes(term))return
     const button=document.createElement('button'),note=document.createElement('span')
-    note.textContent=enabled?tip:'请先选择对象'
+    note.textContent=enabled?tip:reason
     button.append(name,note)
     button.disabled=!enabled
     button.onclick=()=>{finder.close();run()}
@@ -175,6 +209,11 @@ function findCommands(){
   add('切换 · 幻灯片转场',()=>panel('transitions'),'应用到全部')
   add('选择窗格 · 图层与解锁',()=>pane(true))
   add('设计 · 字体、段落、颜色、位置',()=>pane(false))
+  add('插入表格',click('table'))
+  add('合并单元格',click('mergeCells'),'表格布局',$('mergeCells')?.disabled===false,'拖选同一表格中的多个单元格')
+  add('拆分单元格',click('splitCells'),'表格布局',$('splitCells')?.disabled===false,'请选择一个单元格')
+  add('裁剪图片',click('crop'),'',!$('crop').disabled,'请选择一张图片')
+  add('删除图片的裁剪区域',click('trimPicture'),'仅保留选区像素',$('trimPicture')?.disabled===false,'请选择已裁剪的图片')
   add('排列 · 对齐、分布与组合',click('arrange'))
   for(const [id,name,key] of [['text','插入文本框'],['pic','插入图片'],['shape','插入矩形'],['add','新建幻灯片','Ctrl+M'],['copy','复制幻灯片'],['del','删除幻灯片','Delete'],['play','从当前页放映','Shift+F5'],['save','导出 HTML','Ctrl+S'],['open','导入 HTML'],['code','编辑源码'],['undo','撤销','Ctrl+Z'],['redo','重做','Ctrl+Y']]){
     if(!$(id).disabled)add(name,click(id),key)

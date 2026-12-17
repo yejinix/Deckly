@@ -28,6 +28,7 @@ function place(el,r){
   Object.assign(el.style,{left:r.x*scale+'px',top:r.y*scale+'px',width:r.width*scale+'px',height:r.height*scale+'px'})
 }
 function drawMarks(){
+  $('marks').classList.toggle('cells',!!selected?.matches('td,th'))
   if(selection.length<2||editing||showing)return
   for(const el of selection){
     const mark=document.createElement('i')
@@ -39,7 +40,9 @@ function setSelection(items){
   const unique=[...new Set(items.flatMap(members))].filter(n=>!locked(n))
   selection=unique.filter(n=>!unique.some(p=>p!==n&&p.contains(n)))
   selected=selection.at(-1)
+  if(selection.length<2)cellAnchor=selected?.matches('td,th')?selected:null
   properties(selected)
+  syncRibbon(selected)
   syncEffects()
   for(const b of $('layers').querySelectorAll('button'))b.classList.toggle('on',selection.includes(b.obj))
 }
@@ -86,7 +89,7 @@ function resizeObjects(data,box,w,h){
   }
 }
 function targetOf(e){
-  const el=e.target.closest('[data-dk-group]')||e.target.closest('svg')||e.target
+  const el=e.target.closest('[data-dk-group]')||e.target.closest('[data-dk-crop]')||(e.altKey&&e.target.closest('table'))||e.target.closest('img,svg,td,th')||e.target
   return el!==root()&&root().contains(el)&&!locked(el)?el:null
 }
 function start(e){
@@ -103,6 +106,8 @@ function start(e){
     drag={...point,marquee:true,prior:selection}
     return
   }
+  if(el.matches('td,th')){beginCellSelection(e,el);return}
+  if(selected?.matches('td,th'))select(null)
   if(add)toggle(el)
   else if(!selection.includes(el))select(el)
   if(!selection.includes(el))return
@@ -145,6 +150,14 @@ function snap(axis,delta,off){
 function move(x,y,alt=false,shiftKey=false){
   if(!drag)return
   $('guideX').hidden=$('guideY').hidden=true
+  if(drag.anchor){
+    const cell=frame.contentDocument.elementFromPoint(x,y)?.closest('td,th')
+    if(cell&&cell!==drag.focus&&cell.closest('table')===drag.anchor.closest('table')){
+      drag.focus=cell
+      selectCells(drag.anchor,cell)
+    }
+    return
+  }
   let dx=x-drag.sx,dy=y-drag.sy
   if(!drag.moved&&Math.abs(dx)+Math.abs(dy)<3)return
   drag.moved=true
@@ -248,7 +261,7 @@ function layers(){
   const list=$('layers')
   list.replaceChildren()
   function add(el,level){
-    const nested=paneOpen&&!el.matches('svg,video')&&el.children.length>0
+    const nested=paneOpen&&!el.matches('svg,video,[data-dk-crop],table')&&el.children.length>0
     const opened=expanded.has(el)
     const row=document.createElement('div'),b=document.createElement('button'),label=document.createElement('span')
     row.style.paddingLeft=Math.min(50,level*12)+'px'
@@ -270,7 +283,7 @@ function layers(){
     const depth=groupPath(el).length
     label.textContent=depth?depth+' 层组':el.localName.toUpperCase()
     if(depth)b.title='属于 '+depth+' 层组合，Ctrl+Shift+G 逐层取消组合'
-    b.append(label,el.matches('svg,img')?'图片 / 图形':el.textContent.trim().slice(0,60)||'形状')
+    b.append(label,el.matches('svg,img,[data-dk-crop]')?'图片 / 图形':el.matches('table')?'表格':el.textContent.trim().slice(0,60)||'形状')
     b.disabled=locked(el)
     b.onclick=e=>{if(e.shiftKey||e.ctrlKey)toggle(el);else select(el);frame.contentWindow.focus()}
     const key=document.createElement('button')
@@ -297,11 +310,13 @@ $('design').onclick=()=>pane(false)
 $('pane').onclick=()=>pane(true)
 
 function removeObjects(){
+  if(selected?.matches('td,th')){for(const c of selection)c.replaceChildren();commit();return}
   for(const el of selection)el.remove()
   select(null);commit()
 }
 // Allow system text and image pastes while keeping object data inside this tab.
 function externalPaste(e){
+  if(pasteCells(e))return
   if(editing||showing||dialog.open||preview.open||e.target.matches('input,textarea,select'))return
   const file=Array.from(e.clipboardData.files).find(f=>/^image\/(png|jpeg|gif|webp)$/.test(f.type))
   const text=e.clipboardData.getData('text/plain')
@@ -315,7 +330,7 @@ function externalPaste(e){
 }
 document.onpaste=externalPaste
 function copyObjects(){
-  return selection.map(el=>el.cloneNode(true))
+  return selection.map(el=>(el.matches('td,th')?el.closest('table'):el).cloneNode(true))
 }
 function pasteObjects(items,delta=20){
   if(!items?.length)return
@@ -384,7 +399,7 @@ function shortcut(e,k,mod){
       if(items.length)setSelection(items[(i+(e.shiftKey?-1:1)+items.length)%items.length])
     }
   }
-  if(k==='v'&&(!clipboard||e.shiftKey))return false
+  if(k==='v'&&(selected?.matches('td,th')||!clipboard||e.shiftKey))return false
   if(!action)return false
   e.preventDefault();action();return true
 }
@@ -401,6 +416,15 @@ function menuAt(x,y,arrange=false,slideMenu=false){
     menu.append(b)
   }
   const divider=()=>menu.append(document.createElement('hr'))
+  if(selected?.matches('td,th')&&!slideMenu){
+    add('编辑文字',edit,selection.length===1,'F2')
+    add('清空单元格',removeObjects,true,'Delete')
+    add('选择整表',()=>select(selected.closest('table')))
+    for(const b of $('contextTools').querySelectorAll('button')){
+      if(b.textContent!=='选择整表')add(b.textContent,()=>b.click(),!b.disabled)
+    }
+    return placeMenu(menu,x,y)
+  }
   if(!arrange){
     add('剪切',()=>copySelection(true),true,'Ctrl+X')
     add('复制',()=>copySelection(),true,'Ctrl+C')
@@ -417,7 +441,9 @@ function menuAt(x,y,arrange=false,slideMenu=false){
     add('设置切换',()=>{if(fxMode!=='transitions')openEffects('transitions')})
     add('从当前页放映',()=>show(true),true,'Shift+F5')
   }else if(selected){
-    add('添加动画',()=>{if(fxMode!=='animations')openEffects('animations')})
+    if(!$('crop').disabled)add('裁剪图片',()=>$('crop').click())
+    if($('trimPicture')&&!$('trimPicture').disabled)add('删除图片的裁剪区域',()=>$('trimPicture').click())
+    add('添加动画',()=>{if(fxMode!=='animations')openEffects('animations');adding=true;syncEffects()})
     add('组合',()=>groupObjects(false),count>1,'Ctrl+G')
     add('取消组合',()=>groupObjects(true),selection.some(el=>el.dataset.dkGroup),'Ctrl+Shift+G')
     add('锁定',()=>lock(selection,true))
@@ -437,6 +463,9 @@ function menuAt(x,y,arrange=false,slideMenu=false){
     add('新建幻灯片',()=>$('add').click(),true,'Ctrl+M')
   }
   if(!slideMenu)add('选择窗格',()=>pane(true))
+  placeMenu(menu,x,y)
+}
+function placeMenu(menu,x,y){
   menu.hidden=false
   menu.style.left=Math.max(4,Math.min(innerWidth-menu.offsetWidth-6,x))+'px'
   menu.style.top=Math.max(4,Math.min(innerHeight-menu.offsetHeight-6,y))+'px'

@@ -1,10 +1,13 @@
 // Serialized with the player. Keep the motion engine independent of editor state.
 function createMotion(){
   const animations=new Set()
+  const timers=new Set(), positionsByPage=new WeakMap()
   let previous
   function stop(){
     for(const animation of animations)animation.cancel()
     animations.clear()
+    for(const timer of timers)clearTimeout(timer)
+    timers.clear()
   }
   function play(el,from,to,duration){
     if(!el.animate||matchMedia('(prefers-reduced-motion: reduce)').matches)return
@@ -13,9 +16,8 @@ function createMotion(){
     animations.add(animation)
     animation.onfinish=animation.oncancel=()=>animations.delete(animation)
   }
-  function object(el){
-    const effect=el.dataset.dkFx
-    const ms=Math.min(10000,Math.max(100,Number(el.dataset.dkMs)||500))
+  function object(el,effect=el.dataset.dkFx,ms=Number(el.dataset.dkMs)||500){
+    ms=Math.min(10000,Math.max(100,ms))
     const opacity=getComputedStyle(el).opacity
     const from={opacity:0},to={opacity}
     if(effect==='pulse')return play(el,[{scale:'1'},{scale:'1.13'},{scale:'1'}],null,ms)
@@ -82,8 +84,61 @@ function createMotion(){
     }
     play(page,from,{opacity:1,translate:'0px',rotate:'0deg',scale:'1'},duration)
   }
-  function automatic(page){
-    for(const el of page.querySelectorAll('[data-dk-fx][data-dk-start="auto"]'))object(el)
+  function timeline(page){
+    const items=[]
+    for(const el of page?.querySelectorAll('[data-dk-fx]')||[]){
+      const d=el.dataset
+      let list
+      if(d.dkChain)try{list=JSON.parse(d.dkChain)}catch{}
+      if(!Array.isArray(list)||!list.length)list=[{fx:d.dkFx,start:d.dkStart,ms:d.dkMs,order:d.dkOrder}]
+      for(const item of list)if(typeof item?.fx==='string'){
+        items.push({el,fx:item.fx,ms:Math.min(10000,Math.max(100,+item.ms||500)),
+          start:['auto','with','after'].includes(item.start)?item.start:'click',order:+item.order||0})
+      }
+    }
+    let clicks=0,step=0,delay=0
+    const ends=new Map()
+    return items.sort((a,b)=>a.order-b.order).map(item=>{
+      if(item.start==='click'){step=++clicks;delay=0}
+      if(item.start==='auto'){step=0;delay=0}
+      if(item.start==='after')delay=ends.get(step)||0
+      ends.set(step,Math.max(ends.get(step)||0,delay+item.ms))
+      return {...item,step,delay}
+    })
   }
-  return {capture,enter,stop,play,object,automatic}
+  function display(page,index,animate,initial=false){
+    const list=timeline(page),last=positionsByPage.get(page)
+    if(!initial&&index===last)return Math.max(0,...list.map(x=>x.step))
+    positionsByPage.set(page,index)
+    const playing=animate&&(initial?index===0:index>last)
+    if(animate&&!initial)stop()
+    const groups=new Map()
+    for(const item of list){
+      if(!groups.has(item.el))groups.set(item.el,[])
+      groups.get(item.el).push(item)
+    }
+    for(const [el,items] of groups){
+      const visible=fx=>!['pulse','spin','out'].includes(fx)
+      const state=fx=>{
+        if(visible(fx))el.removeAttribute('data-dk-pending')
+        if(visible(fx)||fx==='out')el.toggleAttribute('data-dk-out',fx==='out')
+      }
+      items.sort((a,b)=>a.step-b.step||a.delay-b.delay)
+      el.toggleAttribute('data-dk-pending',index!==Infinity&&visible(items[0].fx))
+      el.removeAttribute('data-dk-out')
+      if(index===Infinity)continue
+      for(const {step,delay,fx,ms} of items){
+        if(step>index)break
+        if(!playing||step!==index){state(fx);continue}
+        const run=()=>{state(fx);object(el,fx,ms)}
+        if(delay){
+          const id=setTimeout(()=>{timers.delete(id);run()},delay)
+          timers.add(id)
+        }else run()
+      }
+    }
+    return Math.max(0,...list.map(x=>x.step))
+  }
+  function automatic(page){display(page,positionsByPage.get(page),true,true)}
+  return {capture,enter,stop,play,object,automatic,timeline,display}
 }

@@ -25,7 +25,7 @@ const historyList=[]
 const slides=()=>Array.from(model.children).filter(e=>e.hasAttribute('data-page'))
 const styles=(includeCode=true)=>Array.from(model.children).filter(e=>e.localName==='style'&&(includeCode||!e.matches('[data-dk-scripts],[data-dk-bundle]'))).map(e=>e.outerHTML).join('')
 const current=()=>slides()[pos]
-const root=()=>frame.contentDocument.body.querySelector('[data-page]')
+const root=()=>frame.contentDocument?.body?.querySelector('[data-page]')
 const source=()=>styles()+'\n'+slides().map(e=>e.outerHTML).join('\n')
 // Adapt rendered slides rather than booting a second navigation engine.
 function frameworkPages(f){
@@ -71,7 +71,7 @@ function frameworkPages(f){
   return []
 }
 // Shared by editor presentation mode and the self-contained player.
-function fragmentSteps(page,step,motion){
+function fragmentSteps(page,step,motion,engine=localMotion){
   const kind=page?.dataset.dkFramework
   if(!page)return 0
   const groups=new Map(),loose=[]
@@ -110,20 +110,7 @@ function fragmentSteps(page,step,motion){
       motion.play(el,from,{opacity:1,translate:'0px',scale:'1'},340)
     }
   }))
-  const clicks=Array.from(page.querySelectorAll('[data-dk-fx]')).filter(el=>el.dataset.dkStart!=='auto')
-    .sort((a,b)=>Number(a.dataset.dkOrder)-Number(b.dataset.dkOrder))
-  clicks.forEach((el,index)=>{
-    const i=steps.length+index
-    const active=step>i,editing=step===Infinity
-    const fx=el.dataset.dkFx
-    const wasActive=el.hasAttribute('data-dk-active')
-    el.toggleAttribute('data-dk-pending',!editing&&!active&&!['pulse','spin','out'].includes(fx))
-    el.toggleAttribute('data-dk-out',!editing&&active&&fx==='out')
-    el.toggleAttribute('data-dk-active',!editing&&active)
-    if(!editing&&active&&!wasActive&&motion)motion.object(el)
-    if(!active&&wasActive)for(const a of el.getAnimations())if(a.id==='deckly')a.cancel()
-  })
-  return steps.length+clicks.length
+  return steps.length+engine.display(page,Math.max(0,step-steps.length),!!motion)
 }
 const localMotion=createMotion()
 let localStep=0,localDirection=0
@@ -336,6 +323,7 @@ function render(rebuild=true){
     syncEffects()
     d.oncontextmenu=contextMenu
     d.onpaste=externalPaste
+    d.oncopy=d.oncut=copyCell
     d.onpointerdown=start
     d.onpointermove=e=>move(e.clientX,e.clientY,e.altKey,e.shiftKey)
     d.onpointerup=d.onpointercancel=end
@@ -401,7 +389,7 @@ function properties(el){
   $('italic').classList.toggle('on',s.fontStyle==='italic')
 }
 function edit(){
-  if(selection.length!==1||!selected||showing||selected.matches('img,svg,video')||editing)return
+  if(selection.length!==1||!selected||showing||selected.matches('img,svg,video,[data-dk-crop],table,tr,tbody,thead,tfoot')||editing)return
   editing=selected
   editing.contentEditable='plaintext-only'
   editing.focus()
@@ -458,7 +446,7 @@ function insert(type,url,content){
   if(url){el.onload=()=>{if(el===selected)outline()};el.src=url;el.style.maxHeight='400px';el.style.objectFit='contain'}
   else if(type==='text'){el.textContent=content||'双击编辑文字';el.style.whiteSpace='pre-wrap';el.style.fontSize='42px'}
   else el.style.cssText+='height:140px;background:#8974ff;border-radius:10px'
-  root().append(el);select(el);commit()
+  pane(false);root().append(el);select(el);commit()
   if(type==='text'&&!content){
     edit()
     frame.contentWindow.getSelection().selectAllChildren(el)
@@ -516,7 +504,7 @@ function show(on){
   finish();select(null);showing=on
   localDirection=0
   localMotion.capture(null)
-  frame.contentDocument.documentElement.toggleAttribute('data-playing',on)
+  frame.contentDocument?.documentElement?.toggleAttribute('data-playing',on)
   localStep=0
   fragmentSteps(root(),on?0:Infinity)
   if(on&&root()){
@@ -531,7 +519,7 @@ function show(on){
 $('play').onclick=()=>show(true)
 document.onfullscreenchange=()=>{if(!document.fullscreenElement&&showing)show(false)}
 function keys(e){
-  if(dialog.open||$('preview').open||$('finder').open||e.isComposing)return
+  if(document.querySelector("dialog[open]")||e.isComposing)return
   if(!showing&&e.altKey&&e.key.toLowerCase()==='q'){
     e.preventDefault();$('findAction').click();return
   }
@@ -545,6 +533,8 @@ function keys(e){
     return
   }
   const k=e.key.length===1?e.key.toLowerCase():e.key
+  if(!showing&&cellKey(e,k))return
+  if(!showing&&!editing&&selected?.matches('td,th')&&mod&&['x','c','v'].includes(k))return
   if(editing){if(k==='Escape')editing.blur();return}
   if(showing){
     if(k==='Escape')show(false)
@@ -587,8 +577,9 @@ function keys(e){
 }
 document.onkeydown=keys
 // Runs independently inside the exported document.
-function player(reveal,fragmentSteps,createMotion,interactive=false){
+function player(reveal,renderSteps,createMotion,interactive=false){
   const motion=createMotion()
+  const fragmentSteps=(page,index,play)=>renderSteps(page,index,play,motion)
   const pages=Array.from(document.querySelectorAll('[data-page]')).filter(e=>!e.parentElement.closest('[data-page]'))
   let i=0,step=0
   const displays=pages.map(p=>[p.style.display,p.style.getPropertyPriority('display')])
